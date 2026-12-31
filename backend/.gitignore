@@ -18,6 +18,12 @@ ENV/
 *.sqlite
 *.sqlite3
 
+# Private uploaded files
+uploads/
+
+# Local Piper TTS voice models
+models/piper/
+
 # Testing and coverage
 .pytest_cache/
 .coverage

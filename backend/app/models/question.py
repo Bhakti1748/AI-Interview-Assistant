@@ -24,6 +24,8 @@ class Question(Base):
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     difficulty: Mapped[str] = mapped_column(String(50), nullable=False)
+    expected_topics_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resume_context: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     interview: Mapped["Interview"] = relationship(back_populates="questions")
     answers: Mapped[list["Answer"]] = relationship(

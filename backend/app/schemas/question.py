@@ -1,7 +1,8 @@
 from enum import Enum
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, computed_field, field_validator
 
 
 class ExperienceLevel(str, Enum):
@@ -46,6 +47,11 @@ class QuestionGenerateRequest(BaseModel):
     )
     difficulty: DifficultyLevel
     number_of_questions: int = Field(default=5, ge=1, le=20)
+    interview_id: int | None = Field(
+        default=None,
+        gt=0,
+        description="Optional existing interview ID to attach generated questions to.",
+    )
 
     @field_validator("job_role")
     @classmethod
@@ -101,6 +107,101 @@ class GeneratedQuestionItem(BaseModel):
 
 
 class QuestionGenerateResponse(BaseModel):
-    """Response payload containing generated interview questions."""
+    """Response payload containing generated interview questions from Gemini."""
 
     questions: list[GeneratedQuestionItem]
+
+
+class SavedQuestionItem(GeneratedQuestionItem):
+    """Generated interview question persisted in the database."""
+
+    id: int
+
+    @computed_field
+    @property
+    def question_text(self) -> str:
+        """Backward-compatible alias matching GET /api/interviews/{id}/questions."""
+        return self.question
+
+
+class QuestionGenerateAPIResponse(BaseModel):
+    """API response payload containing the interview ID and saved questions."""
+
+    interview_id: int
+    questions: list[SavedQuestionItem]
+
+
+class PersonalizedQuestionGenerateRequest(BaseModel):
+    """Request payload for generating resume-based personalized interview questions."""
+
+    resume_id: int = Field(..., gt=0)
+    target_role: str = Field(
+        ...,
+        min_length=2,
+        max_length=100,
+        examples=["Backend Python Developer"],
+    )
+    interview_type: InterviewType
+    difficulty: DifficultyLevel
+    number_of_questions: int = Field(default=5, ge=1, le=20)
+    experience_level: ExperienceLevel | None = Field(
+        default=None,
+        description="Optional override; inferred from resume when omitted.",
+    )
+    interview_id: int | None = Field(
+        default=None,
+        gt=0,
+        description="Optional existing interview ID to attach generated questions to.",
+    )
+
+    @field_validator("target_role")
+    @classmethod
+    def validate_target_role(cls, value: str) -> str:
+        """Trim surrounding whitespace and reject blank or non-letter roles."""
+        cleaned = value.strip()
+        if len(cleaned) < 2 or not re.search(r"[A-Za-z]", cleaned):
+            raise ValueError(
+                "target_role must contain at least 2 characters with letters."
+            )
+        return cleaned
+
+
+class PersonalizedQuestionItem(GeneratedQuestionItem):
+    """Single personalized interview question with its motivating resume context."""
+
+    resume_context: str = Field(
+        ...,
+        min_length=5,
+        description=(
+            "Specific resume skill, project, experience, education, or skill gap "
+            "that motivated this question."
+        ),
+    )
+
+
+class PersonalizedQuestionGenerateResponse(BaseModel):
+    """Structured Gemini output for resume-based personalized questions."""
+
+    inferred_experience_level: ExperienceLevel = ExperienceLevel.INTERMEDIATE
+    questions: list[PersonalizedQuestionItem]
+
+
+class SavedPersonalizedQuestionItem(PersonalizedQuestionItem):
+    """Persisted personalized interview question returned by the API."""
+
+    id: int
+
+    @computed_field
+    @property
+    def question_text(self) -> str:
+        """Backward-compatible alias matching GET /api/interviews/{id}/questions."""
+        return self.question
+
+
+class PersonalizedQuestionGenerateAPIResponse(BaseModel):
+    """API response payload for resume-based personalized interview questions."""
+
+    interview_id: int
+    resume_id: int
+    target_role: str
+    questions: list[SavedPersonalizedQuestionItem]
